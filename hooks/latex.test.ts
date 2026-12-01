@@ -204,6 +204,15 @@ describe('figures', () => {
     expect(cd).not.toContain('\\begin{tikzpicture}')
   })
 
+  test('a tikzpicture written with only its begin or only its end is completed', async () => {
+    const noBegin = figureDocument('\\draw (0,0) -- (1,0);\n\\end{tikzpicture}', '', 'e6e6e6')
+    expect(noBegin).toContain('\\begin{tikzpicture}\n\\draw (0,0) -- (1,0);\n\\end{tikzpicture}\n\\end{document}')
+    expect(noBegin.match(/\\end\{tikzpicture\}/g)).toHaveLength(1)
+    const noEnd = figureDocument('\\begin{tikzpicture}[scale=2]\n\\draw (0,0) -- (1,0);', '', 'e6e6e6')
+    expect(noEnd).toContain('\\begin{tikzpicture}[scale=2]\n\\draw (0,0) -- (1,0);\n\\end{tikzpicture}\n\\end{document}')
+    expect(noEnd.match(/\\begin\{tikzpicture\}/g)).toHaveLength(1)
+  })
+
   test('a dark paper turns white and tints dark, a light theme leaves them', async () => {
     const dark = figureDocument('\\draw (0,0) -- (1,0);', '', '#e6e6e6', '#1e1e1e')
     expect(dark).toContain('\\definecolor{black}{HTML}{e6e6e6}')

@@ -667,9 +667,15 @@ export function texDocument(segment: { tex: string; env?: string }, preamble: st
  * tints stay dark; `black` is always the ink. Both are 6-digit hex.
  */
 export function figureDocument(tex: string, preamble: string, ink: string, paper?: string): string {
-  const body = /\\begin\{(?:tikzpicture|tikzcd)\}/.test(tex)
-    ? tex
-    : `\\begin{tikzpicture}\n${tex}\n\\end{tikzpicture}`
+  // Bare commands sometimes come with only the begin or only the end of their
+  // tikzpicture; the missing half is added rather than a second wrapper.
+  const begins = tex.match(/\\begin\{tikzpicture\}/g)?.length ?? 0
+  const ends = tex.match(/\\end\{tikzpicture\}/g)?.length ?? 0
+  const balanced =
+    '\\begin{tikzpicture}\n'.repeat(Math.max(0, ends - begins)) + tex + '\n\\end{tikzpicture}'.repeat(Math.max(0, begins - ends))
+  const body = /\\begin\{(?:tikzpicture|tikzcd)\}/.test(balanced)
+    ? balanced
+    : `\\begin{tikzpicture}\n${balanced}\n\\end{tikzpicture}`
   const dark = paper ? hexRgb(paper) : undefined
   return [
     '\\documentclass[tikz,border=4pt]{standalone}',
