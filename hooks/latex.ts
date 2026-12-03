@@ -181,14 +181,35 @@ function tikzFence(block: string): Segment | undefined {
   return tex === '' ? undefined : { kind: 'figure', tex }
 }
 
-/** A display formula as indented Unicode lines, one per `\\` row. */
+/**
+ * A display formula as indented Unicode lines, one per `\\` row. The indent
+ * makes them a code block, which shows text as written: no markdown escapes.
+ */
 export function displayToUnicode(tex: string): string {
   const body = tex.replace(/\\(?:begin|end)\{(?:aligned|gathered|split|align\*?|gather\*?)\}/g, '')
-  const lines = body
-    .split(/\\\\(?:\[[^\]]*\])?/)
+  const lines = splitRows(body)
     .map(line => texToUnicode(line).trim())
     .filter(line => line !== '')
-  return '\n\n' + lines.map(line => '    ' + escapeMarkdown(line)).join('  \n') + '\n\n'
+  return '\n\n' + lines.map(line => '    ' + line).join('\n') + '\n\n'
+}
+
+// Splits a formula at its top-level `\\` rows, leaving rows inside a matrix
+// or other environment to texToUnicode.
+function splitRows(tex: string): string[] {
+  const rows: string[] = []
+  let depth = 0
+  let start = 0
+  const re = /\\(begin|end)\{[^}]*\}|\\\\(?:\[[^\]]*\])?/g
+  for (const m of tex.matchAll(re)) {
+    if (m[1] === 'begin') depth++
+    else if (m[1] === 'end') depth = Math.max(0, depth - 1)
+    else if (depth === 0) {
+      rows.push(tex.slice(start, m.index))
+      start = (m.index ?? 0) + m[0].length
+    }
+  }
+  rows.push(tex.slice(start))
+  return rows
 }
 
 function splitFences(text: string): { text: string; isCode: boolean }[] {
@@ -625,6 +646,23 @@ function wrap(s: string): string {
 // ---------------------------------------------------------------------------
 // Typesetting a display formula
 
+// Characters Claude types as themselves rather than as commands (`✓` after a
+// check, `→` in a step), which latex's utf8 input otherwise rejects.
+const UNICODE_CHARS: Record<string, string> = {
+  '2713': '\\checkmark', '2714': '\\checkmark', '2717': '\\times', '2718': '\\times', '00D7': '\\times',
+  '00B7': '\\cdot', '2022': '\\bullet', '2192': '\\rightarrow', '2190': '\\leftarrow', '2194': '\\leftrightarrow',
+  '21D2': '\\Rightarrow', '21D0': '\\Leftarrow', '21D4': '\\Leftrightarrow', '27F9': '\\Longrightarrow',
+  '21A6': '\\mapsto', '2264': '\\leq', '2265': '\\geq', '2260': '\\neq', '2248': '\\approx', '2261': '\\equiv',
+  '2208': '\\in', '2209': '\\notin', '2282': '\\subset', '2286': '\\subseteq', '222A': '\\cup', '2229': '\\cap',
+  '2205': '\\emptyset', '221E': '\\infty', '2200': '\\forall', '2203': '\\exists', '2202': '\\partial',
+  '2207': '\\nabla', '2211': '\\sum', '220F': '\\prod', '222B': '\\int', '221A': '\\surd', '00B1': '\\pm',
+  '2212': '-', '00AB': '\\scriptstyle\\ll', '00BB': '\\scriptstyle\\gg',
+}
+
+const UNICODE_DECLARATIONS = Object.entries(UNICODE_CHARS).map(
+  ([code, command]) => `\\DeclareUnicodeCharacter{${code}}{\\ensuremath{${command}}}`,
+)
+
 const STARRED: Record<string, string> = {
   equation: 'gather*', 'equation*': 'gather*', multline: 'gather*', 'multline*': 'gather*',
   flalign: 'align*', 'flalign*': 'align*', align: 'align*', gather: 'gather*', alignat: 'alignat*',
@@ -646,6 +684,7 @@ export function texDocument(segment: { tex: string; env?: string }, preamble: st
     '\\documentclass[10pt]{article}',
     '\\usepackage{amsmath,amssymb,amsfonts,mathtools,bm,xcolor}',
     ...figureColors(Boolean(paper)),
+    ...UNICODE_DECLARATIONS,
     preamble,
     ...(ink ? [`\\definecolor{black}{HTML}{${ink.replace('#', '')}}`] : []),
     '\\pagestyle{empty}',
@@ -683,6 +722,7 @@ export function figureDocument(tex: string, preamble: string, ink: string, paper
     '\\pgfplotsset{compat=1.18,every axis/.append style={axis on top}}',
     '\\usetikzlibrary{arrows.meta,calc,cd,decorations.pathreplacing,patterns,positioning,shapes.geometric}',
     ...figureColors(Boolean(paper)),
+    ...UNICODE_DECLARATIONS,
     preamble,
     `\\definecolor{black}{HTML}{${ink.replace('#', '')}}`,
     ...(dark

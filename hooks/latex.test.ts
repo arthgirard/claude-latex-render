@@ -118,7 +118,18 @@ describe('texToUnicode', () => {
 
 describe('typesetting helpers', () => {
   test('displayToUnicode makes one indented line per row', async () => {
-    expect(displayToUnicode('a &= b \\\\ c &= d')).toBe('\n\n    a = b  \n    c = d\n\n')
+    expect(displayToUnicode('a &= b \\\\ c &= d')).toBe('\n\n    a = b\n    c = d\n\n')
+  })
+
+  test('displayToUnicode keeps matrix rows on their line, unescaped in its code block', async () => {
+    expect(displayToUnicode('P\\begin{bmatrix}1\\\\1\\end{bmatrix} = \\mathbf b_1 \\\\ x = 2')).toBe(
+      '\n\n    P[1; 1] = b₁\n    x = 2\n\n',
+    )
+  })
+
+  test('texDocument declares Unicode symbols written in the formula', async () => {
+    expect(texDocument({ tex: 'x ✓' }, '')).toContain('\\DeclareUnicodeCharacter{2713}{\\ensuremath{\\checkmark}}')
+    expect(figureDocument('\\node {✓};', '', 'e6e6e6')).toContain('\\DeclareUnicodeCharacter{2713}')
   })
 
   test('texDocument stars numbered environments and picks align for &', async () => {
